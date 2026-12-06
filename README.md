@@ -1,29 +1,80 @@
 # fondasi CLI
 
-One command to set up and scaffold [fondasi](https://fondasi.dev) Go/Rust projects.
+One command sets up and scaffolds [fondasi](https://fondasi.dev) Go/Rust projects.
+Pick your OS below — after that, everything is the same `fondasi` command.
+
+## macOS & Linux — install.sh
 
 ```sh
 curl -fsSL https://fondasi.dev/install.sh | sh
 ```
 
-Windows (PowerShell):
+Only one stack? Pass a flag (default is both):
+
+```sh
+curl -fsSL https://fondasi.dev/install.sh | sh -s -- --go    # Go only
+curl -fsSL https://fondasi.dev/install.sh | sh -s -- --rust  # Rust only
+```
+
+What it does: downloads the prebuilt `fondasi` binary into `~/.local/bin`
+(verified against `SHA256SUMS.txt`), then runs `fondasi setup` to install
+what's missing — Go toolchain, Rust via rustup, `just`, `fondasi-new`.
+Nothing is reinstalled if already present. Preview first with `--dry-run`.
+
+Prerequisites: `curl` + `git` (`tar` too, for the Go toolchain).
+
+## Windows — install.ps1
+
+Run this in PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -c "irm https://fondasi.dev/install.ps1 | iex"
 ```
 
-## Commands
+What it does: downloads the prebuilt `fondasi.exe` into
+`%USERPROFILE%\.fondasi\bin` (verified against `SHA256SUMS.txt`, added to
+your user `PATH`), then runs `fondasi setup --all` — native Windows
+installs, no WSL needed: Go toolchain, Rust via rustup, `just` via winget.
+
+Prerequisites: none beyond PowerShell (Windows 10/11). Requires x64 —
+ARM64 Windows falls back to WSL2 (the script tells you how).
+
+## Creating your application
 
 ```sh
-fondasi setup [--go|--rust|--all] [--dry-run]  # install toolchains + scaffolders
+fondasi new go my-app      # Go + HTMX + SQLite
+fondasi new rust my-app    # Rust + Axum + HTMX + SQLite
+```
+
+Then open the new folder in your AI agent and say **"run the dev server"**.
+It starts the server with auto-reload, runs the tests, and gives you the
+URL — you just describe features in words.
+
+Prefer the terminal?
+
+```sh
+cd my-app && make dev   # Go   -> http://localhost:8080
+cd my-app && just dev   # Rust -> http://localhost:8081
+```
+
+## Everyday commands
+
+```sh
+fondasi setup [--go|--rust|--all] [--dry-run]  # install/refresh toolchains + scaffolders
 fondasi new <go|rust> [name...]                # scaffold a new app
 fondasi doctor                                  # check every tool, report status
 fondasi self-update [--check]                  # update this binary
 fondasi --version
 ```
 
-After scaffolding, the most comfortable workflow: open the app folder in
-your AI agent and say **"run the dev server"**.
+## Troubleshooting
+
+- **`fondasi: command not found`** — open a new terminal so the new `PATH`
+  entry loads (`~/.local/bin`, or `%USERPROFILE%\.fondasi\bin` on Windows).
+- **Stale scaffolder** — `fondasi setup` always refreshes `fondasi-new`,
+  so re-running it is the repair command.
+- **Offline / pinned install** — set `FONDASI_VERSION=x.y.z`
+  (`$env:FONDASI_VERSION` in PowerShell) to install a specific release.
 
 ## Releases
 
