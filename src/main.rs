@@ -17,7 +17,7 @@ use console::{style, Term};
 
 const GO_MIN: &str = "1.26";
 const RUST_MIN: &str = "1.85";
-const BLOOD_MIN: &str = "0.0.22";
+const BLOOD_MIN: &str = "0.0.23";
 const REPO: &str = "maulanashalihin/fondasi-cli";
 const FONDASI_NEW_REPO: &str = "https://github.com/maulanashalihin/fondasi-rust";
 const GO_SCRIPTS_NEW: &str = "github.com/maulanashalihin/fondasi/scripts/new@latest";
@@ -171,14 +171,14 @@ fn rust_ver() -> Option<String> {
     })
 }
 
-/// "blood 0.0.22 (#609f4152, …)" -> "0.0.22" (full three-part version).
+/// "blood 0.0.23 (#d1b78d0b, …)" -> "0.0.23" (full three-part version).
 fn blood_ver() -> Option<String> {
     cmd_output("blood", &["--version"])
         .and_then(|s| s.split_whitespace().nth(1).map(|v| v.to_string()))
 }
 
 /// Blood is usable when the PATH compiler is new enough, or when a
-/// v0.0.22+ toolchain dir exists (fondasi-blood's dev.sh prefers it).
+/// v0.0.23+ toolchain dir exists (fondasi-blood's dev.sh prefers it).
 fn blood_ready() -> bool {
     if blood_ver().map(|v| ver_ge(&v, BLOOD_MIN)).unwrap_or(false) {
         return true;
@@ -207,7 +207,7 @@ fn run_blood_installer() -> Result<()> {
         fs::set_permissions(&tmp, perms)?;
     }
     // Pinned: fondasi-blood's package.lock refs its http dep to the
-    // v0.0.22 tag, and a newer default toolchain rejects the lock edge
+    // v0.0.23 tag, and a newer default toolchain rejects the lock edge
     // ("run blood pkg update") — install the exact known-good version.
     let status = Command::new("sh")
         .arg(&tmp)
