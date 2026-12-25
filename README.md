@@ -58,7 +58,7 @@ Prefer the terminal?
 ```sh
 cd my-app && make dev            # Go    -> http://localhost:8080
 cd my-app && just dev            # Rust  -> http://localhost:8081
-cd my-app && ./scripts/dev.sh dev  # Blood -> http://localhost:8081
+cd my-app && ./scripts/dev.sh dev  # Blood -> http://localhost:8082
 ```
 
 ## Everyday commands

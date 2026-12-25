@@ -726,7 +726,7 @@ fn cmd_new(stack: Option<String>, args: Vec<String>) -> Result<()> {
                 die("git clone failed — fix the error above and try again");
             }
             let _ = fs::remove_dir_all(Path::new(dir).join(".git"));
-            new_tip("./scripts/dev.sh dev", 8081, dir);
+            new_tip("./scripts/dev.sh dev", 8082, dir);
         }
         other => die(&format!("unknown stack: {other} (use go, rust, or blood)")),
     }
