@@ -206,7 +206,13 @@ fn run_blood_installer() -> Result<()> {
         perms.set_mode(0o755);
         fs::set_permissions(&tmp, perms)?;
     }
-    let status = Command::new("sh").arg(&tmp).status()?;
+    // Pinned: fondasi-blood's package.lock refs its http dep to the
+    // v0.0.22 tag, and a newer default toolchain rejects the lock edge
+    // ("run blood pkg update") — install the exact known-good version.
+    let status = Command::new("sh")
+        .arg(&tmp)
+        .args(["--version", BLOOD_MIN])
+        .status()?;
     if !status.success() {
         bail!("Blood installer failed");
     }
@@ -225,19 +231,14 @@ fn setup_blood(dry_run: bool) -> Result<()> {
     match blood_ver() {
         Some(have) => {
             busy(&format!(
-                "Blood {have} is older than {BLOOD_MIN} — updating"
+                "Blood {have} is older than {BLOOD_MIN} — installing {BLOOD_MIN} (pinned)"
             ));
             if dry_run {
-                say("dry run: would run: blood update (fallback: official installer)");
+                say(&format!(
+                    "dry run: would run the official installer --version {BLOOD_MIN}"
+                ));
             } else {
-                let updated = Command::new("blood")
-                    .arg("update")
-                    .status()
-                    .map(|s| s.success())
-                    .unwrap_or(false);
-                if !updated || !blood_ready() {
-                    run_blood_installer()?;
-                }
+                run_blood_installer()?;
                 ok(&format!(
                     "Blood {}",
                     blood_ver().unwrap_or_else(|| BLOOD_MIN.to_string())
