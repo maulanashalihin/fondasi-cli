@@ -1,4 +1,4 @@
-//! fondasi — one CLI for fondasi Go and Rust projects.
+//! fondasi — one CLI for fondasi Go, Rust, and Blood projects.
 //!
 //! setup: install toolchains + scaffolders (idempotent)
 //! new:   scaffold an app, then hand the dev server to your AI agent
@@ -17,12 +17,16 @@ use console::{style, Term};
 
 const GO_MIN: &str = "1.26";
 const RUST_MIN: &str = "1.85";
+const BLOOD_MIN: &str = "0.0.22";
 const REPO: &str = "maulanashalihin/fondasi-cli";
 const FONDASI_NEW_REPO: &str = "https://github.com/maulanashalihin/fondasi-rust";
 const GO_SCRIPTS_NEW: &str = "github.com/maulanashalihin/fondasi/scripts/new@latest";
+const BLOOD_REPO: &str = "https://github.com/maulanashalihin/fondasi-blood";
+const BLOOD_INSTALL_SH: &str =
+    "https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh";
 
 #[derive(Parser)]
-#[command(name = "fondasi", version, about = "Set up and scaffold fondasi Go/Rust projects")]
+#[command(name = "fondasi", version, about = "Set up and scaffold fondasi Go/Rust/Blood projects")]
 struct Cli {
     #[command(subcommand)]
     cmd: Option<Cmd>,
@@ -38,6 +42,9 @@ enum Cmd {
         /// Only the Rust stack
         #[arg(long)]
         rust: bool,
+        /// Only the Blood stack
+        #[arg(long)]
+        blood: bool,
         /// Both stacks (default)
         #[arg(long)]
         all: bool,
@@ -45,9 +52,9 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Scaffold a new app: fondasi new <go|rust> [name...]
+    /// Scaffold a new app: fondasi new <go|rust|blood> [name...]
     New {
-        /// Stack: go or rust
+        /// Stack: go, rust, or blood
         stack: Option<String>,
         /// Passed through to the scaffolder
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -123,10 +130,13 @@ fn die(msg: &str) -> ! {
 
 /// Numeric compare on major.minor: ver_num("1.85") -> 1085.
 fn ver_num(v: &str) -> u64 {
+    // Patch-aware: "1.27" (go/rust) and "0.0.22" (blood) both order
+    // correctly — absent components count as 0.
     let mut it = v.split('.');
     let major = it.next().unwrap_or("0").parse::<u64>().unwrap_or(0);
     let minor = it.next().unwrap_or("0").parse::<u64>().unwrap_or(0);
-    major * 1000 + minor
+    let patch = it.next().unwrap_or("0").parse::<u64>().unwrap_or(0);
+    major * 1_000_000 + minor * 1000 + patch
 }
 
 fn ver_ge(have: &str, need: &str) -> bool {
@@ -159,6 +169,95 @@ fn rust_ver() -> Option<String> {
             .nth(1)
             .map(|v| v.split('.').take(2).collect::<Vec<_>>().join("."))
     })
+}
+
+/// "blood 0.0.22 (#609f4152, …)" -> "0.0.22" (full three-part version).
+fn blood_ver() -> Option<String> {
+    cmd_output("blood", &["--version"])
+        .and_then(|s| s.split_whitespace().nth(1).map(|v| v.to_string()))
+}
+
+/// Blood is usable when the PATH compiler is new enough, or when a
+/// v0.0.22+ toolchain dir exists (fondasi-blood's dev.sh prefers it).
+fn blood_ready() -> bool {
+    if blood_ver().map(|v| ver_ge(&v, BLOOD_MIN)).unwrap_or(false) {
+        return true;
+    }
+    home_dir()
+        .join(".blood/toolchains")
+        .join(format!("v{BLOOD_MIN}"))
+        .join("blood")
+        .exists()
+}
+
+fn run_blood_installer() -> Result<()> {
+    if on_windows() {
+        bail!(
+            "Blood on Windows is experimental — follow the Windows guide at \
+             https://blood-lang.org, then re-run: fondasi setup --blood"
+        );
+    }
+    let tmp = env::temp_dir().join("install-blood.sh");
+    download(BLOOD_INSTALL_SH, &tmp)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&tmp)?.permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&tmp, perms)?;
+    }
+    let status = Command::new("sh").arg(&tmp).status()?;
+    if !status.success() {
+        bail!("Blood installer failed");
+    }
+    Ok(())
+}
+
+fn setup_blood(dry_run: bool) -> Result<()> {
+    if blood_ready() {
+        let have = match blood_ver() {
+            Some(v) if ver_ge(&v, BLOOD_MIN) => v,
+            _ => format!("{BLOOD_MIN} (toolchain)"),
+        };
+        ok(&format!("Blood {have} (needs >= {BLOOD_MIN})"));
+        return Ok(());
+    }
+    match blood_ver() {
+        Some(have) => {
+            busy(&format!(
+                "Blood {have} is older than {BLOOD_MIN} — updating"
+            ));
+            if dry_run {
+                say("dry run: would run: blood update (fallback: official installer)");
+            } else {
+                let updated = Command::new("blood")
+                    .arg("update")
+                    .status()
+                    .map(|s| s.success())
+                    .unwrap_or(false);
+                if !updated || !blood_ready() {
+                    run_blood_installer()?;
+                }
+                ok(&format!(
+                    "Blood {}",
+                    blood_ver().unwrap_or_else(|| BLOOD_MIN.to_string())
+                ));
+            }
+        }
+        None => {
+            busy("installing Blood via the official installer (one time)");
+            if dry_run {
+                say("dry run: would run the official Blood installer");
+            } else {
+                run_blood_installer()?;
+                ok(&format!(
+                    "Blood {}",
+                    blood_ver().unwrap_or_else(|| BLOOD_MIN.to_string())
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn download(url: &str, dest: &Path) -> Result<()> {
@@ -444,11 +543,13 @@ fn setup_rust(dry_run: bool) -> Result<()> {
     Ok(())
 }
 
-fn cmd_setup(go: bool, rust: bool, all: bool, dry_run: bool) -> Result<()> {
+fn cmd_setup(go: bool, rust: bool, blood: bool, all: bool, dry_run: bool) -> Result<()> {
     let stack = if go {
         "go"
     } else if rust {
         "rust"
+    } else if blood {
+        "blood"
     } else if all {
         "all"
     } else {
@@ -489,6 +590,20 @@ fn cmd_setup(go: bool, rust: bool, all: bool, dry_run: bool) -> Result<()> {
             }
         }
     }
+    if stack == "blood" || stack == "all" {
+        setup_blood(dry_run)?;
+        #[cfg(unix)]
+        {
+            if let Ok(path) = env::var("PATH") {
+                let blood_bin = home_dir().join(".blood/bin");
+                let in_path = env::split_paths(&path).any(|p| p == blood_bin);
+                if !in_path {
+                    say("one PATH tweak for future shells (e.g. in ~/.zshrc):");
+                    say("  export PATH=\"$HOME/.blood/bin:$PATH\"");
+                }
+            }
+        }
+    }
     say("");
     say(&format!(
         "{} Scaffold an app:",
@@ -497,6 +612,7 @@ fn cmd_setup(go: bool, rust: bool, all: bool, dry_run: bool) -> Result<()> {
     match stack {
         "go" => say(&format!("  {} {}", style("fondasi new go my-app").cyan(), "")),
         "rust" => say(&format!("  {}", style("fondasi new rust my-app").cyan())),
+        "blood" => say(&format!("  {}", style("fondasi new blood my-app").cyan())),
         _ => {
             say(&format!(
                 "  {}      {}",
@@ -507,6 +623,11 @@ fn cmd_setup(go: bool, rust: bool, all: bool, dry_run: bool) -> Result<()> {
                 "  {}    {}",
                 style("fondasi new rust my-app").cyan(),
                 style("# Rust").dim()
+            ));
+            say(&format!(
+                "  {}  {}",
+                style("fondasi new blood my-app").cyan(),
+                style("# Blood").dim()
             ));
         }
     }
@@ -520,13 +641,13 @@ fn cmd_setup(go: bool, rust: bool, all: bool, dry_run: bool) -> Result<()> {
 fn prompt_stack() -> Result<String> {
     let mut term = Term::stderr();
     if term.is_term() {
-        let _ = write!(term, "fondasi: new app — pick a stack [go/rust]: ");
+        let _ = write!(term, "fondasi: new app — pick a stack [go/rust/blood]: ");
         let line = term.read_line()?.trim().to_lowercase();
         if !line.is_empty() {
             return Ok(line);
         }
     }
-    bail!("usage: fondasi new <go|rust> [name...]");
+    bail!("usage: fondasi new <go|rust|blood> [name...]");
 }
 
 fn new_tip(dev_cmd: &str, port: u16, dir: &str) {
@@ -582,7 +703,31 @@ fn cmd_new(stack: Option<String>, args: Vec<String>) -> Result<()> {
             let dir = if dir.starts_with('-') { "my-app" } else { dir };
             new_tip("just dev", 8081, dir);
         }
-        other => die(&format!("unknown stack: {other} (use go or rust)")),
+        "blood" => {
+            if !blood_ready() {
+                die(&format!(
+                    "Blood >= {BLOOD_MIN} not found — run: fondasi setup --blood"
+                ));
+            }
+            let dir = args
+                .iter()
+                .find(|a| !a.starts_with('-'))
+                .map(|s| s.as_str())
+                .unwrap_or("my-app");
+            if Path::new(dir).exists() {
+                die(&format!("{dir} already exists"));
+            }
+            busy(&format!("cloning the fondasi-blood starter into ./{dir}"));
+            let status = Command::new("git")
+                .args(["clone", "--depth", "1", BLOOD_REPO, dir])
+                .status()?;
+            if !status.success() {
+                die("git clone failed — fix the error above and try again");
+            }
+            let _ = fs::remove_dir_all(Path::new(dir).join(".git"));
+            new_tip("./scripts/dev.sh dev", 8081, dir);
+        }
+        other => die(&format!("unknown stack: {other} (use go, rust, or blood)")),
     }
     Ok(())
 }
@@ -600,6 +745,15 @@ fn cmd_doctor() {
     match rust_ver() {
         Some(v) => ok(&format!("rust {v}")),
         None => miss("rust (fondasi setup --rust)"),
+    }
+    if blood_ready() {
+        let have = match blood_ver() {
+            Some(v) if ver_ge(&v, BLOOD_MIN) => v,
+            _ => format!("{BLOOD_MIN} (toolchain)"),
+        };
+        ok(&format!("blood {have}"));
+    } else {
+        miss(&format!("blood (needs >= {BLOOD_MIN}; fondasi setup --blood)"));
     }
     match cmd_output("just", &["--version"]) {
         Some(v) => ok(&format!(
@@ -789,14 +943,16 @@ fn main() {
     let cli = Cli::parse();
     let res = match cli.cmd {
         None => {
-            say("Set up and scaffold fondasi Go/Rust projects. Try:");
-            say("  fondasi setup [--go|--rust|--all]   install toolchains + scaffolders");
-            say("  fondasi new <go|rust> [name...]     scaffold a new app");
+            say("Set up and scaffold fondasi Go/Rust/Blood projects. Try:");
+            say("  fondasi setup [--go|--rust|--blood|--all]   install toolchains + scaffolders");
+            say("  fondasi new <go|rust|blood> [name...]     scaffold a new app");
             say("  fondasi doctor                      check every tool");
             say("  fondasi self-update                 update this binary");
             Ok(())
         }
-        Some(Cmd::Setup { go, rust, all, dry_run }) => cmd_setup(go, rust, all, dry_run),
+        Some(Cmd::Setup { go, rust, blood, all, dry_run }) => {
+            cmd_setup(go, rust, blood, all, dry_run)
+        }
         Some(Cmd::New { stack, args }) => cmd_new(stack, args),
         Some(Cmd::Doctor) => {
             cmd_doctor();
