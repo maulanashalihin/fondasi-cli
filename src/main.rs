@@ -723,7 +723,7 @@ fn cmd_new(stack: Option<String>, args: Vec<String>) -> Result<()> {
                 (
                     BLOOD_CF_REPO,
                     "fondasi-blood-cf starter",
-                    "cd tools/fondasi-cf/cf && wrangler dev",
+                    "./tools/fondasi-cf/cf/build.sh && cd tools/fondasi-cf/cf && wrangler dev",
                     8787,
                 )
             } else {
