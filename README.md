@@ -1,6 +1,6 @@
 # fondasi CLI
 
-One command sets up and scaffolds [fondasi](https://fondasi.dev) Go/Rust/Blood projects.
+One command sets up and scaffolds [fondasi](https://fondasi.dev) Go/Rust/Blood projects — Blood also targets Cloudflare Workers (`blood-cf`).
 Pick your OS below — after that, everything is the same `fondasi` command.
 
 ## macOS & Linux — install.sh
@@ -47,6 +47,7 @@ ARM64 Windows falls back to WSL2 (the script tells you how).
 fondasi new go my-app      # Go + HTMX + SQLite
 fondasi new rust my-app    # Rust + ntex + HTMX + SQLite
 fondasi new blood my-app   # Blood + SQLite (one static binary)
+fondasi new blood-cf my-app   # Blood + SQLite on Cloudflare Workers (WASM + DO)
 ```
 
 Then open the new folder in your AI agent and say **"run the dev server"**.
@@ -59,13 +60,14 @@ Prefer the terminal?
 cd my-app && make dev            # Go    -> http://localhost:8080
 cd my-app && just dev            # Rust  -> http://localhost:8081
 cd my-app && ./scripts/dev.sh dev  # Blood -> http://localhost:8082
+cd my-app && ./tools/fondasi-cf/cf/build.sh && cd tools/fondasi-cf/cf && wrangler dev  # Blood on CF -> http://localhost:8787
 ```
 
 ## Everyday commands
 
 ```sh
 fondasi setup [--go|--rust|--blood|--all] [--dry-run]  # install/refresh toolchains + scaffolders
-fondasi new <go|rust|blood> [name...]                # scaffold a new app
+fondasi new <go|rust|blood|blood-cf> [name...]       # scaffold a new app
 fondasi doctor                                  # check every tool, report status
 fondasi self-update [--check]                  # update this binary
 fondasi --version

@@ -22,11 +22,12 @@ const REPO: &str = "maulanashalihin/fondasi-cli";
 const FONDASI_NEW_REPO: &str = "https://github.com/maulanashalihin/fondasi-rust";
 const GO_SCRIPTS_NEW: &str = "github.com/maulanashalihin/fondasi/scripts/new@latest";
 const BLOOD_REPO: &str = "https://github.com/maulanashalihin/fondasi-blood";
+const BLOOD_CF_REPO: &str = "https://github.com/maulanashalihin/fondasi-blood-cf";
 const BLOOD_INSTALL_SH: &str =
     "https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh";
 
 #[derive(Parser)]
-#[command(name = "fondasi", version, about = "Set up and scaffold fondasi Go/Rust/Blood projects")]
+#[command(name = "fondasi", version, about = "Set up and scaffold fondasi Go/Rust/Blood projects (Blood also on Cloudflare)")]
 struct Cli {
     #[command(subcommand)]
     cmd: Option<Cmd>,
@@ -52,9 +53,9 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Scaffold a new app: fondasi new <go|rust|blood> [name...]
+    /// Scaffold a new app: fondasi new <go|rust|blood|blood-cf> [name...]
     New {
-        /// Stack: go, rust, or blood
+        /// Stack: go, rust, blood, or blood-cf (Blood on Cloudflare Workers)
         stack: Option<String>,
         /// Passed through to the scaffolder
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -613,7 +614,10 @@ fn cmd_setup(go: bool, rust: bool, blood: bool, all: bool, dry_run: bool) -> Res
     match stack {
         "go" => say(&format!("  {} {}", style("fondasi new go my-app").cyan(), "")),
         "rust" => say(&format!("  {}", style("fondasi new rust my-app").cyan())),
-        "blood" => say(&format!("  {}", style("fondasi new blood my-app").cyan())),
+        "blood" => {
+            say(&format!("  {}", style("fondasi new blood my-app").cyan()));
+            say(&format!("  {}", style("fondasi new blood-cf my-app").cyan()));
+        }
         _ => {
             say(&format!(
                 "  {}      {}",
@@ -630,6 +634,11 @@ fn cmd_setup(go: bool, rust: bool, blood: bool, all: bool, dry_run: bool) -> Res
                 style("fondasi new blood my-app").cyan(),
                 style("# Blood").dim()
             ));
+            say(&format!(
+                "  {} {}",
+                style("fondasi new blood-cf my-app").cyan(),
+                style("# Blood on Cloudflare Workers").dim()
+            ));
         }
     }
     Ok(())
@@ -642,13 +651,13 @@ fn cmd_setup(go: bool, rust: bool, blood: bool, all: bool, dry_run: bool) -> Res
 fn prompt_stack() -> Result<String> {
     let mut term = Term::stderr();
     if term.is_term() {
-        let _ = write!(term, "fondasi: new app — pick a stack [go/rust/blood]: ");
+        let _ = write!(term, "fondasi: new app — pick a stack [go/rust/blood/blood-cf]: ");
         let line = term.read_line()?.trim().to_lowercase();
         if !line.is_empty() {
             return Ok(line);
         }
     }
-    bail!("usage: fondasi new <go|rust|blood> [name...]");
+    bail!("usage: fondasi new <go|rust|blood|blood-cf> [name...]");
 }
 
 fn new_tip(dev_cmd: &str, port: u16, dir: &str) {
@@ -704,12 +713,22 @@ fn cmd_new(stack: Option<String>, args: Vec<String>) -> Result<()> {
             let dir = if dir.starts_with('-') { "my-app" } else { dir };
             new_tip("just dev", 8081, dir);
         }
-        "blood" => {
+        "blood" | "blood-cf" => {
             if !blood_ready() {
                 die(&format!(
                     "Blood >= {BLOOD_MIN} not found — run: fondasi setup --blood"
                 ));
             }
+            let (repo, label, dev_cmd, port) = if stack == "blood-cf" {
+                (
+                    BLOOD_CF_REPO,
+                    "fondasi-blood-cf starter",
+                    "cd tools/fondasi-cf/cf && wrangler dev",
+                    8787,
+                )
+            } else {
+                (BLOOD_REPO, "fondasi-blood starter", "./scripts/dev.sh dev", 8082)
+            };
             let dir = args
                 .iter()
                 .find(|a| !a.starts_with('-'))
@@ -718,17 +737,19 @@ fn cmd_new(stack: Option<String>, args: Vec<String>) -> Result<()> {
             if Path::new(dir).exists() {
                 die(&format!("{dir} already exists"));
             }
-            busy(&format!("cloning the fondasi-blood starter into ./{dir}"));
+            busy(&format!("cloning the {label} into ./{dir}"));
             let status = Command::new("git")
-                .args(["clone", "--depth", "1", BLOOD_REPO, dir])
+                .args(["clone", "--depth", "1", repo, dir])
                 .status()?;
             if !status.success() {
                 die("git clone failed — fix the error above and try again");
             }
             let _ = fs::remove_dir_all(Path::new(dir).join(".git"));
-            new_tip("./scripts/dev.sh dev", 8082, dir);
+            new_tip(dev_cmd, port, dir);
         }
-        other => die(&format!("unknown stack: {other} (use go, rust, or blood)")),
+        other => die(&format!(
+            "unknown stack: {other} (use go, rust, blood, or blood-cf)"
+        )),
     }
     Ok(())
 }
